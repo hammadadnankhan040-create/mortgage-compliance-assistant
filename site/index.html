@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mortgage Compliance Assistant</title>
+<title>Mortgage Lending Assistant</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -87,6 +87,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
   // pdf.js worker (for reading PDFs in the browser)
   try{ window.pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -94,12 +95,12 @@
 </script>
 <script>
 /* ===================================================================
-   Mortgage Compliance Assistant  ·  single-file front end
+   Mortgage Lending Assistant  ·  single-file front end
    Pattern mirrors the Alif app: supabase-js + anon key, all writes
    via sb.rpc() SECURITY DEFINER functions, document analysis via the
    'analyze' edge function (the API key lives on the server).
    =================================================================== */
-const BUILD = 2;   // on-device OCR, no server-side document processing
+const BUILD = 3;   // lending assistant: full calculator, PDF report, regulatory updates
 
 // ---- CONFIG: fill after creating the Supabase project --------------
 const CONFIG = {
@@ -164,7 +165,7 @@ async function doLogin(login,password){
 function renderLogin(note){
   el.innerHTML = `<div class="auth"><div class="card">
     <div class="brand" style="margin-bottom:18px"><div class="logo">⌂</div>
-      <div>Mortgage Compliance<br><span class="faint" style="font-weight:600;font-size:12px">Assistant</span></div></div>
+      <div>Mortgage Lending<br><span class="faint" style="font-weight:600;font-size:12px">Assistant</span></div></div>
     ${note?`<div class="banner danger">${esc(note)}</div>`:""}
     <label>Username</label><input id="lg-u" autocomplete="username" placeholder="your login">
     <div style="height:12px"></div>
@@ -209,9 +210,10 @@ function shell(body){
   const admin = S.me.role==="admin";
   el.innerHTML = `
   <header class="top"><div class="top-in">
-    <div class="brand"><div class="logo">⌂</div><div>Mortgage Compliance</div></div>
+    <div class="brand"><div class="logo">⌂</div><div>Mortgage Lending Assistant</div></div>
     <div class="tabs">
       <button class="tab ${S.tab==="cases"?"on":""}" data-tab="cases">Cases</button>
+      <button class="tab ${S.tab==="reg"?"on":""}" data-tab="reg">Regulatory updates</button>
       ${admin?`<button class="tab ${S.tab==="users"?"on":""}" data-tab="users">Users</button>`:""}
     </div>
     <div class="grow"></div>
@@ -228,6 +230,7 @@ function shell(body){
 function render(){
   if(!S.me)return;
   if(S.tab==="users" && S.me.role==="admin") return renderUsers();
+  if(S.tab==="reg") return renderReg();
   if(S.cur) return renderCase();
   return renderCases();
 }
@@ -299,23 +302,35 @@ function inputs(){ return S.cur.inputs||{}; }
 function calc(){
   const c=S.cur, i=inputs();
   const inc=+c.income||0, pv=+c.property_value||0, dep=+c.deposit||0, term=+c.term_years||25;
-  const loan=pv-dep, ltv=pv>0?Math.round(loan/pv*100):0;
+  const loan=Math.max(pv-dep,0), ltv=pv>0?Math.round((pv-dep)/pv*100):0;
   const exp=i.expenditure||{};
   const committed=Object.values(exp).reduce((a,b)=>a+(+b||0),0);
   const sec=i.secondary||{};
   const contractor=(+sec.contractorDayRate||0)*5*(+sec.contractorWeeks||46);
-  const blended=inc+(+sec.rental||0)*12+(+sec.dividends||0)*12+(+sec.benefits||0)*12+contractor;
-  const max45=blended*4.5;
-  const monthlyNet=Math.round(inc*0.75/12);
-  // 6% stress over term
-  const smr=0.06/12, n=term*12;
-  const stress=loan>0?Math.round(loan*(smr*Math.pow(1+smr,n))/(Math.pow(1+smr,n)-1)):0;
+  const secAnnual=(+sec.rental||0)*12+(+sec.dividends||0)*12+(+sec.benefits||0)*12+contractor;
+  const totalIncome=inc+secAnnual;
+  const max45=totalIncome*4.5;
+  const monthlyNet=Math.round(totalIncome*0.75/12);
+  const pmt=(r,n)=>loan>0?Math.round(loan*(r*Math.pow(1+r,n))/(Math.pow(1+r,n)-1)):0;
+  const smr=0.06/12;                 // 6% stress rate
+  // indicative product scenarios (same basis as the prototype)
+  const products=[{label:"2yr Fix",rate:4.39},{label:"5yr Fix",rate:4.15},{label:"Tracker",rate:5.25}];
+  const scenarios=[];
+  for(const p of products)for(const t of [20,25,30]){ const mr=p.rate/100/12, n=t*12;
+    scenarios.push({label:p.label,rate:p.rate,term:t,monthly:pmt(mr,n),stress:pmt(smr,n),ltv}); }
+  const n=term*12;
+  const stress=pmt(smr,n);
   const disposable=monthlyNet-committed-stress;
-  return {inc,pv,dep,term,loan,ltv,committed,blended,max45,monthlyNet,stress,disposable,contractor};
+  const withinLimit=loan<=max45;
+  const verdict=loan<=0?"—":(disposable<0?"FAIL":((disposable<200||!withinLimit)?"BORDERLINE":"PASS"));
+  return {inc,totalIncome,secAnnual,gifted:+i.gifted||0,pv,dep,term,loan,ltv,committed,max45,
+          monthlyNet,stress,disposable,contractor,scenarios,withinLimit,verdict};
 }
 
 function renderCase(){
   const c=S.cur, k=calc();
+  const i=inputs(), sec=i.secondary||{}, exp=i.expenditure||{};
+  const col3=v=>v>85?'var(--danger)':v>75?'var(--warn)':'var(--ok)';
   const docCards = DOC_TYPES.map(dt=>docCard(dt)).join("");
   const rep=c.report;
   shell(`
@@ -335,23 +350,65 @@ function renderCase(){
           <option value="non_regulated" ${c.mortgage_type==="non_regulated"?"selected":""}>Non-regulated (BTL / commercial)</option>
         </select></div>
       </div>
+
+      <div class="sec-title" style="margin-top:16px">Income</div>
+      <div class="grid3">
+        <div><label>Primary annual income (£)</label><input type="number" data-f="income" value="${c.income||""}"></div>
+        <div><label>Rental income (£/mo)</label><input type="number" data-s="rental" value="${sec.rental||""}"></div>
+        <div><label>Dividends (£/mo)</label><input type="number" data-s="dividends" value="${sec.dividends||""}"></div>
+      </div>
       <div class="grid3" style="margin-top:12px">
-        <div><label>Annual income (£)</label><input type="number" data-f="income" value="${c.income||""}"></div>
+        <div><label>Benefits (£/mo)</label><input type="number" data-s="benefits" value="${sec.benefits||""}"></div>
+        <div><label>Contractor day rate (£)</label><input type="number" data-s="contractorDayRate" value="${sec.contractorDayRate||""}"></div>
+        <div><label>Contractor weeks / yr</label><input type="number" data-s="contractorWeeks" value="${sec.contractorWeeks||46}"></div>
+      </div>
+
+      <div class="sec-title" style="margin-top:16px">Property &amp; deposit</div>
+      <div class="grid3">
         <div><label>Property value (£)</label><input type="number" data-f="property_value" value="${c.property_value||""}"></div>
         <div><label>Deposit (£)</label><input type="number" data-f="deposit" value="${c.deposit||""}"></div>
+        <div><label>of which gifted (£)</label><input type="number" data-g="gifted" value="${i.gifted||""}"></div>
       </div>
       <div class="grid3" style="margin-top:12px">
         <div><label>Term (years)</label><input type="number" data-f="term_years" value="${c.term_years||25}"></div>
-        <div><label>Committed outgoings (£/mo)</label><input type="number" data-exp="total" value="${inputs().expenditure?.total||""}" placeholder="loans, cards, car finance…"></div>
-        <div style="display:flex;align-items:flex-end"><button class="btn ghost" id="save-case" style="width:100%">Save details</button></div>
       </div>
-      <div class="row" style="margin-top:14px">
+
+      <div class="sec-title" style="margin-top:16px">Committed monthly outgoings (£)</div>
+      <div class="grid3">
+        <div><label>Loans</label><input type="number" data-e="loans" value="${exp.loans||""}"></div>
+        <div><label>Car finance</label><input type="number" data-e="carFinance" value="${exp.carFinance||""}"></div>
+        <div><label>Credit cards (min)</label><input type="number" data-e="creditCards" value="${exp.creditCards||""}"></div>
+      </div>
+      <div class="grid3" style="margin-top:12px">
+        <div><label>Child maintenance</label><input type="number" data-e="childMaintenance" value="${exp.childMaintenance||""}"></div>
+        <div><label>Existing mortgage / rent</label><input type="number" data-e="existingMortgage" value="${exp.existingMortgage||""}"></div>
+        <div><label>School fees</label><input type="number" data-e="schoolFees" value="${exp.schoolFees||""}"></div>
+      </div>
+      <div class="grid3" style="margin-top:12px">
+        <div><label>Other</label><input type="number" data-e="other" value="${exp.other||""}"></div>
+        <div style="grid-column:span 2;display:flex;align-items:flex-end"><button class="btn" id="save-case" style="width:100%">Save &amp; recalculate</button></div>
+      </div>
+
+      <div class="sec-title" style="margin-top:18px">Initial assessment <span class="faint" style="font-weight:400;font-size:11px">— indicative, verify against documents</span></div>
+      <div class="row">
+        <div class="stat"><div class="k">Total income (incl. secondary)</div><div class="v">${money(k.totalIncome)}</div></div>
         <div class="stat"><div class="k">Loan</div><div class="v">${money(k.loan)}</div></div>
-        <div class="stat"><div class="k">LTV</div><div class="v" style="color:${k.ltv>85?'var(--danger)':k.ltv>75?'var(--warn)':'var(--ok)'}">${k.ltv}%</div></div>
+        <div class="stat"><div class="k">LTV</div><div class="v" style="color:${col3(k.ltv)}">${k.ltv}%</div></div>
         <div class="stat"><div class="k">Max borrow (4.5×)</div><div class="v">${money(k.max45)}</div></div>
-        <div class="stat"><div class="k">Within limit</div><div class="v" style="color:${k.loan<=k.max45?'var(--ok)':'var(--danger)'}">${k.loan<=k.max45?"Yes":"No"}</div></div>
-        <div class="stat"><div class="k">Stressed pmt @6%</div><div class="v">${money(k.stress)}/mo</div></div>
+        <div class="stat"><div class="k">Within limit</div><div class="v" style="color:${k.withinLimit?'var(--ok)':'var(--danger)'}">${k.withinLimit?"Yes":"No"}</div></div>
       </div>
+      <div class="row" style="margin-top:10px">
+        <div class="stat"><div class="k">Net income / mo (~75%)</div><div class="v">${money(k.monthlyNet)}</div></div>
+        <div class="stat"><div class="k">Committed / mo</div><div class="v">${money(k.committed)}</div></div>
+        <div class="stat"><div class="k">Stressed pmt @6%</div><div class="v">${money(k.stress)}/mo</div></div>
+        <div class="stat"><div class="k">Disposable / mo</div><div class="v" style="color:${k.disposable<0?'var(--danger)':'var(--ok)'}">${money(k.disposable)}</div></div>
+        <div class="stat"><div class="k">Affordability</div><div class="v" style="color:${k.verdict==='PASS'?'var(--ok)':k.verdict==='FAIL'?'var(--danger)':'var(--warn)'}">${k.verdict}</div></div>
+      </div>
+      <div style="overflow:auto;margin-top:12px">
+        <table><thead><tr><th>Product</th><th>Rate</th><th>Term</th><th>Monthly</th><th>Stress @6%</th><th>LTV</th></tr></thead>
+        <tbody>${k.scenarios.map(s=>`<tr><td>${s.label}</td><td>${s.rate}%</td><td>${s.term}yr</td><td><strong>${money(s.monthly)}</strong></td><td class="faint">${money(s.stress)}</td><td>${s.ltv}%</td></tr>`).join("")}</tbody></table>
+      </div>
+      <p class="faint" style="font-size:11px;margin-top:10px">Indicative product rates for illustration only — confirm live rates with the lender. Max borrow and affordability are guide figures pending document verification.</p>
     </div>
 
     <div class="sec-title">Documents</div>
@@ -367,17 +424,21 @@ function renderCase(){
     await rpc("delete_case",{p_case:c.id});S.cur=null;await loadCases();render();toast("Deleted","ok");};
   document.getElementById("save-case").onclick=saveDetails;
   document.getElementById("gen").onclick=generateReport;
+  const dp=document.getElementById("dl-pdf"); if(dp) dp.onclick=downloadReportPdf;
   wireDocCards();
 }
 
 function saveDetails(){
   const c=S.cur, g=f=>el.querySelector(`[data-f="${f}"]`);
-  const exp={...(inputs().expenditure||{}),total:el.querySelector('[data-exp="total"]').value};
+  const sec={}; el.querySelectorAll("[data-s]").forEach(inp=>{ if(inp.value!=="") sec[inp.dataset.s]=+inp.value||0; });
+  const exp={}; el.querySelectorAll("[data-e]").forEach(inp=>{ if(inp.value!=="") exp[inp.dataset.e]=+inp.value||0; });
+  const gEl=el.querySelector('[data-g="gifted"]');
+  const gifted=(gEl&&gEl.value!=="")?(+gEl.value||0):0;
   const payload={
     p_case:c.id, p_client_name:g("client_name").value, p_mortgage_type:g("mortgage_type").value,
     p_income:+g("income").value||0, p_property_value:+g("property_value").value||0,
     p_deposit:+g("deposit").value||0, p_term_years:+g("term_years").value||25,
-    p_inputs:{...inputs(),expenditure:exp}
+    p_inputs:{...inputs(),secondary:sec,expenditure:exp,gifted}
   };
   rpc("save_case",payload).then(()=>openCase(c.id)).then(()=>toast("Saved","ok")).catch(e=>toast(e.message,"err"));
 }
@@ -656,6 +717,10 @@ function crossChecks(){
   // EDD
   if((+S.cur.property_value||0)>=500000)flags.push({severity:"MEDIUM",rule_ref:"MLR 2017 Enhanced DD",
     message:`Property ≥ £500k — source-of-wealth declaration required`});
+  // gifted deposit
+  const gifted=+inputs().gifted||0;
+  if(gifted>0)flags.push({severity:"MEDIUM",rule_ref:"MLR 2017 (AML)",
+    message:`Gifted deposit ${money(gifted)} declared — non-repayable gift letter, donor ID and donor bank statement required; confirm source of donor funds.`});
   // affordability
   const k=calc();
   if(k.loan>0&&k.inc>0&&k.disposable<0)flags.push({severity:"HIGH",rule_ref:"MCOB 11.6.5",
@@ -677,33 +742,105 @@ function generateReport(){
   if(hi>0 || k.loan>k.max45 || (k.loan>0&&k.disposable<0)){ rec="REFER"; reason="High-risk flags or affordability/limit breach — advisor review required."; }
   if(hi>=3 || (k.loan>0&&k.disposable<0 && k.loan>k.max45)){ rec="DECLINE"; reason="Multiple high-risk flags and affordability breach."; }
   const report={recommendation:rec, reason, generated_at:new Date().toISOString(),
-    high:hi, medium:me, ltv:k.ltv, loan:k.loan, within_limit:k.loan<=k.max45,
-    affordability:(k.loan>0&&k.disposable<0)?"FAIL":"PASS", flags:all};
+    client_name:S.cur.client_name, mortgage_type:S.cur.mortgage_type,
+    high:hi, medium:me, ltv:k.ltv, loan:k.loan, within_limit:k.withinLimit,
+    property_value:k.pv, deposit:k.dep, gifted:k.gifted, term:k.term,
+    total_income:k.totalIncome, max45:k.max45, monthly_net:k.monthlyNet,
+    committed:k.committed, stress:k.stress, disposable:k.disposable, verdict:k.verdict,
+    scenarios:k.scenarios, affordability:(k.loan>0&&k.disposable<0)?"FAIL":"PASS", flags:all};
   rpc("save_report",{p_case:S.cur.id,p_report:report}).then(()=>openCase(S.cur.id))
     .then(()=>toast("Report generated","ok")).catch(e=>toast(e.message,"err"));
 }
 
 function reportCard(r){
   const col=r.recommendation==="PROCEED"?"ok":r.recommendation==="DECLINE"?"danger":"warn";
+  const hexCol=r.recommendation==="PROCEED"?"#16a34a":r.recommendation==="DECLINE"?"#dc2626":"#d97706";
   const fl=(r.flags||[]).slice().sort((a,b)=>({HIGH:0,MEDIUM:1,LOW:2}[a.severity]-{HIGH:0,MEDIUM:1,LOW:2}[b.severity]))
     .map(f=>`<tr><td><span class="sev ${f.severity}">${f.severity}</span></td>
       <td class="faint" style="font-size:12px">${esc(f.rule_ref||"")}</td><td>${esc(f.message)}</td></tr>`).join("");
+  const scen=(r.scenarios||[]).map(s=>`<tr><td>${s.label}</td><td>${s.rate}%</td><td>${s.term}yr</td><td><strong>${money(s.monthly)}</strong></td><td>${money(s.stress)}</td><td>${s.ltv}%</td></tr>`).join("");
+  const when=r.generated_at?new Date(r.generated_at).toLocaleString("en-GB"):"";
+  // #report-print is styled light so the PDF/export is clean regardless of app theme
   return `<div class="card" style="padding:18px">
     <div class="row" style="align-items:center;margin-bottom:14px">
-      <h3 class="grow" style="margin:0;font-size:17px">Compliance &amp; affordability report</h3>
+      <h3 class="grow" style="margin:0;font-size:17px">Lending assessment &amp; compliance report</h3>
       <span class="pill ${col}" style="font-size:13px">${r.recommendation}</span>
+      <button class="btn ghost sm" id="dl-pdf">⬇ Download PDF</button>
     </div>
-    <div class="banner ${col==='ok'?'info':col}">${esc(r.reason)}</div>
-    <div class="row" style="margin-bottom:14px">
-      <div class="stat"><div class="k">Affordability</div><div class="v" style="color:${r.affordability==='PASS'?'var(--ok)':'var(--danger)'}">${r.affordability}</div></div>
-      <div class="stat"><div class="k">LTV</div><div class="v">${r.ltv}%</div></div>
-      <div class="stat"><div class="k">Within 4.5×</div><div class="v">${r.within_limit?"Yes":"No"}</div></div>
-      <div class="stat"><div class="k">High flags</div><div class="v" style="color:${r.high?'var(--danger)':'var(--ok)'}">${r.high}</div></div>
-      <div class="stat"><div class="k">Medium flags</div><div class="v">${r.medium}</div></div>
+    <div id="report-print" style="background:#ffffff;color:#0f172a;padding:20px;border-radius:8px;font-size:13px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:14px">
+        <div>
+          <div style="font-size:18px;font-weight:800">Mortgage Lending Assistant</div>
+          <div style="color:#64748b;font-size:12px">Lending assessment &amp; compliance report</div>
+        </div>
+        <div style="text-align:right;font-size:12px;color:#64748b">
+          <div><strong style="color:#0f172a">${esc(r.client_name||S.cur.client_name||"Case")}</strong></div>
+          <div>${r.mortgage_type==="regulated"?"Regulated (residential)":"Non-regulated (BTL / commercial)"}</div>
+          <div>${when}</div>
+        </div>
+      </div>
+      <div style="display:inline-block;background:${hexCol}1a;color:${hexCol};border:1px solid ${hexCol}55;border-radius:6px;padding:6px 12px;font-weight:800;margin-bottom:12px">${r.recommendation} — ${esc(r.reason)}</div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px">
+        ${pstat("Total income",money(r.total_income||0))}
+        ${pstat("Loan",money(r.loan||0))}
+        ${pstat("LTV",(r.ltv||0)+"%")}
+        ${pstat("Max borrow 4.5×",money(r.max45||0))}
+        ${pstat("Within limit",r.within_limit?"Yes":"No")}
+        ${pstat("Property value",money(r.property_value||0))}
+        ${pstat("Deposit",money(r.deposit||0)+(r.gifted?` (gift ${money(r.gifted)})`:""))}
+        ${pstat("Net income/mo",money(r.monthly_net||0))}
+        ${pstat("Committed/mo",money(r.committed||0))}
+        ${pstat("Stressed pmt @6%",money(r.stress||0))}
+        ${pstat("Disposable/mo",money(r.disposable||0))}
+        ${pstat("Affordability",r.affordability||r.verdict||"—")}
+      </div>
+
+      ${scen?`<div style="font-weight:700;margin:6px 0">Indicative products</div>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:12px">
+        <thead><tr style="text-align:left;color:#64748b"><th style="padding:4px 6px">Product</th><th>Rate</th><th>Term</th><th>Monthly</th><th>Stress @6%</th><th>LTV</th></tr></thead>
+        <tbody>${scen}</tbody></table>`:""}
+
+      <div style="font-weight:700;margin:6px 0">Findings (${r.high||0} high · ${r.medium||0} medium)</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:#64748b"><th style="padding:4px 6px">Severity</th><th>Rule</th><th>Finding</th></tr></thead><tbody>${fl||`<tr><td colspan="3" style="color:#64748b;padding:8px">No flags raised.</td></tr>`}</tbody></table>
+
+      <p style="font-size:11px;color:#64748b;margin-top:14px">Documents are read on-device and never uploaded. Indicative product rates are illustrative — confirm live rates with the lender. Findings are for administrative use only — not regulated advice (FSMA 2000). All findings and figures must be verified by an FCA-authorised advisor.</p>
     </div>
-    <table><thead><tr><th>Severity</th><th>Rule</th><th>Finding</th></tr></thead><tbody>${fl}</tbody></table>
-    <p class="faint" style="font-size:11px;margin-top:14px">Documents are read on-device and never uploaded. Findings are indicative, for administrative use only — not regulated advice (FSMA 2000). All findings must be verified by an FCA-authorised advisor.</p>
   </div>`;
+}
+function pstat(k,v){ return `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px"><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px">${k}</div><div style="font-size:15px;font-weight:700">${v}</div></div>`; }
+function downloadReportPdf(){
+  const node=document.getElementById("report-print"); if(!node)return;
+  if(!window.html2pdf){ toast("PDF engine still loading — try again in a moment","err"); return; }
+  const name=(S.cur?.client_name||"case").replace(/[^\w]+/g,"_").replace(/^_|_$/g,"")||"case";
+  toast("Preparing PDF…","ok");
+  window.html2pdf().set({margin:8,filename:`lending-report-${name}.pdf`,
+    image:{type:"jpeg",quality:0.96}, html2canvas:{scale:2,backgroundColor:"#ffffff"},
+    jsPDF:{unit:"mm",format:"a4",orientation:"portrait"}, pagebreak:{mode:["css","legacy"]}}).from(node).save();
+}
+
+/* ===================================================================
+   REGULATORY UPDATES  (populated by the monthly digest agent)
+   =================================================================== */
+async function renderReg(){
+  let rows=[];
+  try{ rows=await rpc("list_reg_updates")||[]; }catch(e){ toast(e.message,"err"); }
+  const sevPill=s=>s==="HIGH"?`<span class="pill danger">action</span>`:s==="MEDIUM"?`<span class="pill warn">review</span>`:"";
+  const items=rows.map(u=>`<div class="card" style="padding:14px;margin-bottom:10px">
+    <div class="row" style="align-items:center;gap:8px">
+      <strong class="grow">${esc(u.title)}</strong>
+      ${sevPill(u.severity)}
+      ${u.source?`<span class="pill">${esc(u.source)}</span>`:""}
+      <span class="faint" style="font-size:12px">${u.published_at?new Date(u.published_at).toLocaleDateString("en-GB"):""}</span>
+    </div>
+    ${u.summary?`<div style="margin-top:6px;font-size:14px">${esc(u.summary)}</div>`:""}
+    ${u.url?`<div style="margin-top:8px"><a href="${esc(u.url)}" target="_blank" rel="noopener noreferrer" class="faint" style="font-size:12px">Official source ↗</a></div>`:""}
+  </div>`).join("");
+  shell(`
+    <h2 style="margin:0 0 8px;font-size:20px">Regulatory updates</h2>
+    <p class="faint" style="font-size:13px;margin:0 0 16px">Automated monthly digest of changes from the FCA, gov.uk (MLR 2017) and the Bank of England that affect this tool's rules (income multiple, 6% stress rate, £500k EDD trigger, lender age caps). Review each item — threshold changes are applied to the app after review, not automatically.</p>
+    ${items||`<div class="card faint" style="padding:26px;text-align:center">No updates recorded yet. The monthly check will post any changes here.</div>`}
+  `);
 }
 
 /* ===================================================================
