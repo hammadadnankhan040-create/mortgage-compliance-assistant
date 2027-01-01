@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mortgage Lending Assistant</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#2f5bd7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Lending">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -100,7 +108,7 @@
    via sb.rpc() SECURITY DEFINER functions, document analysis via the
    'analyze' edge function (the API key lives on the server).
    =================================================================== */
-const BUILD = 3;   // lending assistant: full calculator, PDF report, regulatory updates
+const BUILD = 4;   // editable rule settings, login→cases landing, installable PWA
 
 // ---- CONFIG: fill after creating the Supabase project --------------
 const CONFIG = {
@@ -125,8 +133,33 @@ const DOC_TYPES = [
 ];
 const docMeta = id => DOC_TYPES.find(d=>d.id===id) || {label:id,icon:"📄"};
 
+/* ---- Editable rule settings (admin-managed, stored in DB) -------- */
+const DEFAULTS = {
+  income_multiple:4.5,   // max loan = income × this
+  stress_rate:6,         // affordability stress rate, %
+  edd_threshold:500000,  // property value that triggers enhanced due diligence, £
+  age_refer:70,          // age at end of term: MEDIUM flag above this
+  age_high:75,           // age at end of term: HIGH flag above this
+  btl_icr_low:125,       // BTL rental cover, %
+  btl_icr_high:145,      // BTL rental cover, %
+  rate_2yr:4.39, rate_5yr:4.15, rate_tracker:5.25   // indicative product rates, %
+};
+const SETTING_FIELDS = [
+  {k:"income_multiple", label:"Income multiple (×)", step:"0.1"},
+  {k:"stress_rate",     label:"Affordability stress rate (%)", step:"0.1"},
+  {k:"edd_threshold",   label:"Enhanced DD trigger — property ≥ (£)", step:"1000"},
+  {k:"age_refer",       label:"Age at term end — REFER above", step:"1"},
+  {k:"age_high",        label:"Age at term end — HIGH above", step:"1"},
+  {k:"btl_icr_low",     label:"BTL rental cover low (%)", step:"1"},
+  {k:"btl_icr_high",    label:"BTL rental cover high (%)", step:"1"},
+  {k:"rate_2yr",        label:"Indicative 2yr fix rate (%)", step:"0.01"},
+  {k:"rate_5yr",        label:"Indicative 5yr fix rate (%)", step:"0.01"},
+  {k:"rate_tracker",    label:"Indicative tracker rate (%)", step:"0.01"},
+];
+const cfg = k => { const v=S.settings?.[k]; return (v==null||v==="")?DEFAULTS[k]:+v; };
+
 /* ---- App state --------------------------------------------------- */
-const S = { me:null, tab:"cases", cases:[], cur:null, docs:[], keyData:{}, busy:false };
+const S = { me:null, tab:"cases", cases:[], cur:null, docs:[], keyData:{}, busy:false, settings:{...DEFAULTS} };
 // S.keyData holds extracted fields (NI, amounts, dates…) in memory ONLY, for the
 // session's cross-document checks. It is never sent to the database.
 const el = document.getElementById("app");
@@ -150,6 +183,8 @@ async function boot(){
     S.me = who && who[0];
     if(!S.me){ await sb.auth.signOut(); return renderLogin("Account not active. Contact your admin."); }
     if(S.me.must_change_password){ return renderChangePassword(true); }
+    S.tab="cases"; S.cur=null;            // always land on the Cases list after sign-in
+    try{ const st=await rpc("get_settings"); if(st) S.settings={...S.settings,...st}; }catch(e){}
     await loadCases();
     render();
   }catch(e){ await sb.auth.signOut(); renderLogin(e.message); }
@@ -214,6 +249,7 @@ function shell(body){
     <div class="tabs">
       <button class="tab ${S.tab==="cases"?"on":""}" data-tab="cases">Cases</button>
       <button class="tab ${S.tab==="reg"?"on":""}" data-tab="reg">Regulatory updates</button>
+      ${admin?`<button class="tab ${S.tab==="settings"?"on":""}" data-tab="settings">Settings</button>`:""}
       ${admin?`<button class="tab ${S.tab==="users"?"on":""}" data-tab="users">Users</button>`:""}
     </div>
     <div class="grow"></div>
@@ -230,6 +266,7 @@ function shell(body){
 function render(){
   if(!S.me)return;
   if(S.tab==="users" && S.me.role==="admin") return renderUsers();
+  if(S.tab==="settings" && S.me.role==="admin") return renderSettings();
   if(S.tab==="reg") return renderReg();
   if(S.cur) return renderCase();
   return renderCases();
@@ -309,12 +346,13 @@ function calc(){
   const contractor=(+sec.contractorDayRate||0)*5*(+sec.contractorWeeks||46);
   const secAnnual=(+sec.rental||0)*12+(+sec.dividends||0)*12+(+sec.benefits||0)*12+contractor;
   const totalIncome=inc+secAnnual;
-  const max45=totalIncome*4.5;
+  const mult=cfg('income_multiple');
+  const max45=totalIncome*mult;
   const monthlyNet=Math.round(totalIncome*0.75/12);
   const pmt=(r,n)=>loan>0?Math.round(loan*(r*Math.pow(1+r,n))/(Math.pow(1+r,n)-1)):0;
-  const smr=0.06/12;                 // 6% stress rate
-  // indicative product scenarios (same basis as the prototype)
-  const products=[{label:"2yr Fix",rate:4.39},{label:"5yr Fix",rate:4.15},{label:"Tracker",rate:5.25}];
+  const smr=cfg('stress_rate')/100/12;   // stress rate (editable in Settings)
+  // indicative product scenarios (rates editable in Settings)
+  const products=[{label:"2yr Fix",rate:cfg('rate_2yr')},{label:"5yr Fix",rate:cfg('rate_5yr')},{label:"Tracker",rate:cfg('rate_tracker')}];
   const scenarios=[];
   for(const p of products)for(const t of [20,25,30]){ const mr=p.rate/100/12, n=t*12;
     scenarios.push({label:p.label,rate:p.rate,term:t,monthly:pmt(mr,n),stress:pmt(smr,n),ltv}); }
@@ -323,7 +361,7 @@ function calc(){
   const disposable=monthlyNet-committed-stress;
   const withinLimit=loan<=max45;
   const verdict=loan<=0?"—":(disposable<0?"FAIL":((disposable<200||!withinLimit)?"BORDERLINE":"PASS"));
-  return {inc,totalIncome,secAnnual,gifted:+i.gifted||0,pv,dep,term,loan,ltv,committed,max45,
+  return {inc,totalIncome,secAnnual,gifted:+i.gifted||0,pv,dep,term,loan,ltv,committed,max45,mult,
           monthlyNet,stress,disposable,contractor,scenarios,withinLimit,verdict};
 }
 
@@ -394,7 +432,7 @@ function renderCase(){
         <div class="stat"><div class="k">Total income (incl. secondary)</div><div class="v">${money(k.totalIncome)}</div></div>
         <div class="stat"><div class="k">Loan</div><div class="v">${money(k.loan)}</div></div>
         <div class="stat"><div class="k">LTV</div><div class="v" style="color:${col3(k.ltv)}">${k.ltv}%</div></div>
-        <div class="stat"><div class="k">Max borrow (4.5×)</div><div class="v">${money(k.max45)}</div></div>
+        <div class="stat"><div class="k">Max borrow (${k.mult}×)</div><div class="v">${money(k.max45)}</div></div>
         <div class="stat"><div class="k">Within limit</div><div class="v" style="color:${k.withinLimit?'var(--ok)':'var(--danger)'}">${k.withinLimit?"Yes":"No"}</div></div>
       </div>
       <div class="row" style="margin-top:10px">
@@ -712,11 +750,11 @@ function crossChecks(){
   const dob=idD.date_of_birth||idD.dob, term=+S.cur.term_years||25;
   if(dob){try{const d=new Date(String(dob).replace(/(\d{2})\/(\d{2})\/(\d{4})/,"$3-$2-$1"));
     const age=Math.floor((Date.now()-d)/(365.25*864e5))+term;
-    if(age>75)flags.push({severity:"HIGH",rule_ref:"Lender age policy",message:`Client ~${Math.round(age)} at end of term — most lenders cap 70–75`});
-    else if(age>70)flags.push({severity:"MEDIUM",rule_ref:"Lender age policy",message:`Client ~${Math.round(age)} at end of term — verify lender age policy`});}catch(e){}}
+    if(age>cfg('age_high'))flags.push({severity:"HIGH",rule_ref:"Lender age policy",message:`Client ~${Math.round(age)} at end of term — above ${cfg('age_high')}; most lenders cap age`});
+    else if(age>cfg('age_refer'))flags.push({severity:"MEDIUM",rule_ref:"Lender age policy",message:`Client ~${Math.round(age)} at end of term — above ${cfg('age_refer')}; verify lender age policy`});}catch(e){}}
   // EDD
-  if((+S.cur.property_value||0)>=500000)flags.push({severity:"MEDIUM",rule_ref:"MLR 2017 Enhanced DD",
-    message:`Property ≥ £500k — source-of-wealth declaration required`});
+  if((+S.cur.property_value||0)>=cfg('edd_threshold'))flags.push({severity:"MEDIUM",rule_ref:"MLR 2017 Enhanced DD",
+    message:`Property ≥ ${money(cfg('edd_threshold'))} — source-of-wealth declaration required`});
   // gifted deposit
   const gifted=+inputs().gifted||0;
   if(gifted>0)flags.push({severity:"MEDIUM",rule_ref:"MLR 2017 (AML)",
@@ -726,8 +764,9 @@ function crossChecks(){
   if(k.loan>0&&k.inc>0&&k.disposable<0)flags.push({severity:"HIGH",rule_ref:"MCOB 11.6.5",
     message:`Affordability FAIL at 6% stress: net ${money(k.monthlyNet)} − committed ${money(k.committed)} − stressed ${money(k.stress)} = ${money(k.disposable)}/mo`});
   // BTL note
-  if(S.cur.mortgage_type==="non_regulated")flags.push({severity:"MEDIUM",rule_ref:"BTL ICR",
-    message:`Non-regulated: rental cover required ~${money(k.stress*1.25)}/mo (125%) to ${money(k.stress*1.45)}/mo (145%). BTL affordability is ICR-driven, not personal-income stress — verify against rental income.`});
+  if(S.cur.mortgage_type==="non_regulated"){const lo=cfg('btl_icr_low'),hi=cfg('btl_icr_high');
+    flags.push({severity:"MEDIUM",rule_ref:"BTL ICR",
+    message:`Non-regulated: rental cover required ~${money(k.stress*lo/100)}/mo (${lo}%) to ${money(k.stress*hi/100)}/mo (${hi}%). BTL affordability is ICR-driven, not personal-income stress — verify against rental income.`});}
   flags.push({severity:"LOW",rule_ref:"FCA MCOB 4",message:`Protection needs (life / CIC / income protection) to be assessed.`});
   return flags;
 }
@@ -745,7 +784,7 @@ function generateReport(){
     client_name:S.cur.client_name, mortgage_type:S.cur.mortgage_type,
     high:hi, medium:me, ltv:k.ltv, loan:k.loan, within_limit:k.withinLimit,
     property_value:k.pv, deposit:k.dep, gifted:k.gifted, term:k.term,
-    total_income:k.totalIncome, max45:k.max45, monthly_net:k.monthlyNet,
+    total_income:k.totalIncome, max45:k.max45, mult:k.mult, monthly_net:k.monthlyNet,
     committed:k.committed, stress:k.stress, disposable:k.disposable, verdict:k.verdict,
     scenarios:k.scenarios, affordability:(k.loan>0&&k.disposable<0)?"FAIL":"PASS", flags:all};
   rpc("save_report",{p_case:S.cur.id,p_report:report}).then(()=>openCase(S.cur.id))
@@ -785,7 +824,7 @@ function reportCard(r){
         ${pstat("Total income",money(r.total_income||0))}
         ${pstat("Loan",money(r.loan||0))}
         ${pstat("LTV",(r.ltv||0)+"%")}
-        ${pstat("Max borrow 4.5×",money(r.max45||0))}
+        ${pstat("Max borrow "+(r.mult||4.5)+"×",money(r.max45||0))}
         ${pstat("Within limit",r.within_limit?"Yes":"No")}
         ${pstat("Property value",money(r.property_value||0))}
         ${pstat("Deposit",money(r.deposit||0)+(r.gifted?` (gift ${money(r.gifted)})`:""))}
@@ -841,6 +880,32 @@ async function renderReg(){
     <p class="faint" style="font-size:13px;margin:0 0 16px">Automated monthly digest of changes from the FCA, gov.uk (MLR 2017) and the Bank of England that affect this tool's rules (income multiple, 6% stress rate, £500k EDD trigger, lender age caps). Review each item — threshold changes are applied to the app after review, not automatically.</p>
     ${items||`<div class="card faint" style="padding:26px;text-align:center">No updates recorded yet. The monthly check will post any changes here.</div>`}
   `);
+}
+
+/* ===================================================================
+   ADMIN · RULE SETTINGS
+   =================================================================== */
+function renderSettings(){
+  const s=S.settings||{};
+  const fields=SETTING_FIELDS.map(f=>`<div><label>${f.label}</label>
+    <input type="number" step="${f.step}" data-set="${f.k}" value="${s[f.k]??DEFAULTS[f.k]}"></div>`).join("");
+  shell(`
+    <h2 style="margin:0 0 6px;font-size:20px">Rule settings</h2>
+    <p class="faint" style="font-size:13px;margin:0 0 16px">These thresholds drive the affordability calculator and compliance flags across every case. Changes apply immediately to new assessments and reports. Check <strong>Regulatory updates</strong> before changing a compliance threshold.</p>
+    <div class="card" style="padding:16px">
+      <div class="grid2">${fields}</div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn" id="set-save">Save settings</button>
+        <button class="btn ghost" id="set-reset">Reset to defaults</button>
+      </div>
+    </div>
+  `);
+  document.getElementById("set-save").onclick=async()=>{
+    const data={}; el.querySelectorAll("[data-set]").forEach(i=>{ if(i.value!=="") data[i.dataset.set]=+i.value; });
+    try{ await rpc("save_settings",{p_data:data}); S.settings={...DEFAULTS,...data}; toast("Settings saved","ok"); render(); }
+    catch(e){ toast(e.message,"err"); }
+  };
+  document.getElementById("set-reset").onclick=()=>{ S.settings={...DEFAULTS}; render(); toast("Reset to defaults (not yet saved)","ok"); };
 }
 
 /* ===================================================================
@@ -902,6 +967,7 @@ function setPwDialog(uid){
 function randPw(){return "Mtg-"+Math.random().toString(36).slice(2,8)+Math.floor(Math.random()*90+10);}
 
 /* ---- go ---- */
+if("serviceWorker" in navigator){ window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{})); }
 boot();
 </script>
 </body>
