@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mortgage Compliance Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f5f6f8; --surface:#ffffff; --surface2:#fafbfc;
+    --ink:#0f172a; --muted:#667085; --faint:#98a2b3; --line:#e4e7ec;
+    --accent:#2f5bd7; --accent-soft:#eef2fe;
+    --ok:#067647; --ok-soft:#ecfdf3; --warn:#b54708; --warn-soft:#fffaeb;
+    --danger:#b42318; --danger-soft:#fef3f2;
+    --radius:12px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.04);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;line-height:1.5}
+  a{color:var(--accent);text-decoration:none}
+  button{font-family:inherit;cursor:pointer}
+  input,select{font-family:inherit;font-size:14px;color:var(--ink);background:var(--surface);
+    border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;outline:none}
+  input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:5px}
+  .btn{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;font-weight:600;font-size:14px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+  .btn.ghost:hover{background:var(--surface2)}
+  .btn.sm{padding:6px 12px;font-size:13px}
+  .btn.danger{background:var(--danger)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .muted{color:var(--muted)} .faint{color:var(--faint)}
+  .row{display:flex;gap:12px;flex-wrap:wrap} .grow{flex:1}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;
+    padding:3px 10px;border-radius:999px;border:1px solid var(--line)}
+  .pill.ok{color:var(--ok);background:var(--ok-soft);border-color:#aee0c4}
+  .pill.warn{color:var(--warn);background:var(--warn-soft);border-color:#f7dfa5}
+  .pill.danger{color:var(--danger);background:var(--danger-soft);border-color:#f3b4ad}
+  .sev{font-size:11px;font-weight:700;letter-spacing:.3px;min-width:54px;display:inline-block}
+  .sev.HIGH{color:var(--danger)} .sev.MEDIUM{color:var(--warn)} .sev.LOW{color:var(--faint)}
+  .hide{display:none!important}
+  /* shell */
+  header.top{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  .top-in{max-width:1080px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.2px}
+  .logo{width:30px;height:30px;border-radius:8px;background:var(--accent);color:#fff;
+    display:grid;place-items:center;font-size:15px}
+  .tabs{display:flex;gap:4px;margin-left:8px}
+  .tab{padding:7px 13px;border-radius:8px;font-weight:600;color:var(--muted);background:transparent;border:none}
+  .tab.on{background:var(--accent-soft);color:var(--accent)}
+  .wrap{max-width:1080px;margin:0 auto;padding:22px 20px}
+  .sec-title{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--faint);margin:0 0 10px}
+  /* login */
+  .auth{min-height:100vh;display:grid;place-items:center;padding:20px}
+  .auth .card{width:100%;max-width:380px;padding:28px}
+  /* doc slot */
+  .doc{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface)}
+  .doc.ok{border-color:#aee0c4} .doc.warn{border-color:#f7dfa5} .doc.danger{border-color:#f3b4ad}
+  .drop{border:1.5px dashed var(--line);border-radius:8px;padding:12px;text-align:center;color:var(--muted);font-size:13px;cursor:pointer}
+  .drop:hover{border-color:var(--accent);background:var(--accent-soft)}
+  .file{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;
+    background:var(--surface2);border:1px solid var(--line);border-radius:7px;margin-top:7px;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--faint);
+    padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .toast{position:fixed;top:16px;right:16px;z-index:60;background:var(--ink);color:#fff;
+    padding:10px 16px;border-radius:9px;font-weight:600;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .toast.err{background:var(--danger)} .toast.ok{background:var(--ok)}
+  .stat{background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+  .stat .k{font-size:11px;color:var(--faint);font-weight:600} .stat .v{font-size:17px;font-weight:700}
+  .banner{padding:10px 14px;border-radius:9px;font-weight:600;font-size:13px;margin-bottom:12px}
+  .banner.danger{background:var(--danger-soft);color:var(--danger)}
+  .banner.warn{background:var(--warn-soft);color:var(--warn)}
+  .banner.info{background:var(--accent-soft);color:var(--accent)}
+  @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}.tabs{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+  // pdf.js worker (for reading PDFs in the browser)
+  try{ window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }catch(e){}
+</script>
+<script>
+/* ===================================================================
+   Mortgage Compliance Assistant  ·  single-file front end
+   Pattern mirrors the Alif app: supabase-js + anon key, all writes
+   via sb.rpc() SECURITY DEFINER functions, document analysis via the
+   'analyze' edge function (the API key lives on the server).
+   =================================================================== */
+const BUILD = 2;   // on-device OCR, no server-side document processing
+
+// ---- CONFIG: fill after creating the Supabase project --------------
+const CONFIG = {
+  url:  "https://wmcysqmcbnagxsnyrbux.supabase.co",
+  anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndtY3lzcW1jYm5hZ3hzbnlyYnV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg4MTgwODcsImV4cCI6MjExNDM5NDA4N30.hwxdr75K2sWaKDc7rXIUGhQsjz8ueFwWVjLI4ZTS_KE",
+};
+const AUTH_DOMAIN = "mortgageapp.local";   // <login>@mortgageapp.local
+
+const sb = window.supabase.createClient(CONFIG.url, CONFIG.anon);
+
+/* ---- Document types (ported from the prototype) ------------------ */
+const DOC_TYPES = [
+  {id:"id_doc",          label:"Proof of ID",               icon:"🪪", desc:"Passport, driving licence, or BRP", multi:false},
+  {id:"proof_address",   label:"Proof of Address",          icon:"🏠", desc:"Utility bill / bank statement, within 3 months", multi:false},
+  {id:"bank_statements", label:"Bank Statements",           icon:"🏦", desc:"At least 3 months, up to 6", multi:true},
+  {id:"payslips",        label:"Payslips",                  icon:"💷", desc:"At least 3 consecutive months", multi:true},
+  {id:"p60_p45",         label:"P60 / P45",                 icon:"📄", desc:"P45 valid where client left employer", multi:true},
+  {id:"sa302",           label:"SA302 / Tax Year Overview", icon:"📋", desc:"2× SA302 + 2× Tax Year Overview", multi:true},
+  {id:"company_accounts",label:"Company Accounts",          icon:"🏢", desc:"Up to 3 years, directors/shareholders", multi:true},
+  {id:"credit_report",   label:"Credit Report",             icon:"📊", desc:"Experian / Equifax / TransUnion", multi:false},
+  {id:"gift_letter",     label:"Gifted Deposit",            icon:"🎁", desc:"Gift letter + donor ID + donor statement", multi:true},
+];
+const docMeta = id => DOC_TYPES.find(d=>d.id===id) || {label:id,icon:"📄"};
+
+/* ---- App state --------------------------------------------------- */
+const S = { me:null, tab:"cases", cases:[], cur:null, docs:[], keyData:{}, busy:false };
+// S.keyData holds extracted fields (NI, amounts, dates…) in memory ONLY, for the
+// session's cross-document checks. It is never sent to the database.
+const el = document.getElementById("app");
+const esc = s => String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money = n => "£"+Math.round(+n||0).toLocaleString();
+function toast(msg,kind){const t=document.createElement("div");t.className="toast "+(kind||"");t.textContent=msg;
+  document.body.appendChild(t);setTimeout(()=>t.remove(),2800);}
+
+async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args||{});if(error)throw new Error(error.message);return data;}
+function fileToB64(file){return new Promise((res,rej)=>{const r=new FileReader();
+  r.onload=()=>res(r.result.split(",")[1]);r.onerror=rej;r.readAsDataURL(file);});}
+
+/* ===================================================================
+   BOOT / AUTH
+   =================================================================== */
+async function boot(){
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session){ return renderLogin(); }
+  try{
+    const who = await rpc("whoami");
+    S.me = who && who[0];
+    if(!S.me){ await sb.auth.signOut(); return renderLogin("Account not active. Contact your admin."); }
+    if(S.me.must_change_password){ return renderChangePassword(true); }
+    await loadCases();
+    render();
+  }catch(e){ await sb.auth.signOut(); renderLogin(e.message); }
+}
+
+async function doLogin(login,password){
+  const email = login.trim().toLowerCase().includes("@") ? login.trim() : login.trim().toLowerCase()+"@"+AUTH_DOMAIN;
+  const {error} = await sb.auth.signInWithPassword({email,password});
+  if(error){ toast("Sign-in failed","err"); return; }
+  boot();
+}
+
+function renderLogin(note){
+  el.innerHTML = `<div class="auth"><div class="card">
+    <div class="brand" style="margin-bottom:18px"><div class="logo">⌂</div>
+      <div>Mortgage Compliance<br><span class="faint" style="font-weight:600;font-size:12px">Assistant</span></div></div>
+    ${note?`<div class="banner danger">${esc(note)}</div>`:""}
+    <label>Username</label><input id="lg-u" autocomplete="username" placeholder="your login">
+    <div style="height:12px"></div>
+    <label>Password</label>
+    <div class="row" style="gap:8px"><input id="lg-p" type="password" autocomplete="current-password" class="grow">
+      <button class="btn ghost sm" id="lg-eye" type="button">Show</button></div>
+    <div style="height:18px"></div>
+    <button class="btn" id="lg-go" style="width:100%">Sign in</button>
+    <p class="faint" style="font-size:12px;margin-top:16px;text-align:center">
+      Accounts are created by an administrator.</p>
+  </div></div>`;
+  const go=()=>doLogin(document.getElementById("lg-u").value,document.getElementById("lg-p").value);
+  document.getElementById("lg-go").onclick=go;
+  document.getElementById("lg-p").addEventListener("keydown",e=>{if(e.key==="Enter")go();});
+  document.getElementById("lg-eye").onclick=()=>{const p=document.getElementById("lg-p");
+    p.type=p.type==="password"?"text":"password";};
+}
+
+function renderChangePassword(forced){
+  el.innerHTML = `<div class="auth"><div class="card">
+    <div class="brand" style="margin-bottom:16px"><div class="logo">⌂</div><div>Set a new password</div></div>
+    ${forced?`<div class="banner info">Please set your own password to continue.</div>`:""}
+    <label>New password (min 8 chars)</label><input id="np" type="password">
+    <div style="height:12px"></div>
+    <label>Confirm</label><input id="np2" type="password">
+    <div style="height:18px"></div>
+    <button class="btn" id="np-go" style="width:100%">Save password</button>
+  </div></div>`;
+  document.getElementById("np-go").onclick=async()=>{
+    const a=document.getElementById("np").value,b=document.getElementById("np2").value;
+    if(a.length<8)return toast("Too short","err");
+    if(a!==b)return toast("Passwords don't match","err");
+    try{ await rpc("change_my_password",{p_password:a}); toast("Password updated","ok"); boot(); }
+    catch(e){ toast(e.message,"err"); }
+  };
+}
+
+/* ===================================================================
+   SHELL
+   =================================================================== */
+function shell(body){
+  const admin = S.me.role==="admin";
+  el.innerHTML = `
+  <header class="top"><div class="top-in">
+    <div class="brand"><div class="logo">⌂</div><div>Mortgage Compliance</div></div>
+    <div class="tabs">
+      <button class="tab ${S.tab==="cases"?"on":""}" data-tab="cases">Cases</button>
+      ${admin?`<button class="tab ${S.tab==="users"?"on":""}" data-tab="users">Users</button>`:""}
+    </div>
+    <div class="grow"></div>
+    <span class="faint" style="font-size:13px">${esc(S.me.full_name||S.me.login)}${admin?' · admin':''}</span>
+    <button class="btn ghost sm" id="btn-pw">Password</button>
+    <button class="btn ghost sm" id="btn-out">Sign out</button>
+  </div></header>
+  <div class="wrap" id="body">${body}</div>`;
+  el.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{S.tab=t.dataset.tab;S.cur=null;render();});
+  document.getElementById("btn-out").onclick=async()=>{await sb.auth.signOut();renderLogin();};
+  document.getElementById("btn-pw").onclick=()=>renderChangePassword(false);
+}
+
+function render(){
+  if(!S.me)return;
+  if(S.tab==="users" && S.me.role==="admin") return renderUsers();
+  if(S.cur) return renderCase();
+  return renderCases();
+}
+
+/* ===================================================================
+   CASES LIST
+   =================================================================== */
+async function loadCases(){ S.cases = await rpc("my_cases") || []; }
+
+function renderCases(){
+  const admin = S.me.role==="admin";
+  const rows = S.cases.map(c=>{
+    const rec=c.recommendation;
+    const pill = rec==="PROCEED"?`<span class="pill ok">Proceed</span>`
+      :rec==="DECLINE"?`<span class="pill danger">Decline</span>`
+      :rec==="REFER"?`<span class="pill warn">Refer</span>`:`<span class="pill">In progress</span>`;
+    return `<tr data-open="${c.id}" style="cursor:pointer">
+      <td><strong>${esc(c.client_name||"Untitled case")}</strong></td>
+      <td>${c.mortgage_type==="regulated"?"Regulated":"Non-regulated"}</td>
+      <td>${c.doc_count||0} docs</td>
+      <td>${pill}</td>
+      ${admin?`<td class="muted">${esc(c.owner_login)}</td>`:""}
+      <td class="faint">${new Date(c.updated_at).toLocaleDateString("en-GB")}</td>
+    </tr>`;}).join("");
+  shell(`
+    <div class="row" style="align-items:center;margin-bottom:16px">
+      <h2 class="grow" style="margin:0;font-size:20px">Cases</h2>
+      <button class="btn" id="new-case">+ New case</button>
+    </div>
+    <div class="card" style="overflow:hidden">
+      <table><thead><tr><th>Client</th><th>Type</th><th>Docs</th><th>Status</th>${admin?"<th>Owner</th>":""}<th>Updated</th></tr></thead>
+      <tbody>${rows||`<tr><td colspan="6" class="faint" style="padding:26px;text-align:center">No cases yet. Create one to begin.</td></tr>`}</tbody></table>
+    </div>`);
+  document.getElementById("new-case").onclick=newCaseDialog;
+  el.querySelectorAll("[data-open]").forEach(r=>r.onclick=()=>openCase(r.dataset.open));
+}
+
+function newCaseDialog(){
+  const b=document.getElementById("body");
+  b.insertAdjacentHTML("afterbegin",`<div class="card" id="nc" style="padding:16px;margin-bottom:16px">
+    <div class="sec-title">New case</div>
+    <div class="grid2">
+      <div><label>Client name</label><input id="nc-name" placeholder="e.g. John Smith"></div>
+      <div><label>Mortgage type</label><select id="nc-type">
+        <option value="regulated">Regulated (residential)</option>
+        <option value="non_regulated">Non-regulated (BTL / commercial)</option></select></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="nc-go">Create</button>
+      <button class="btn ghost" id="nc-x">Cancel</button></div></div>`);
+  document.getElementById("nc-x").onclick=()=>document.getElementById("nc").remove();
+  document.getElementById("nc-go").onclick=async()=>{
+    try{const id=await rpc("create_case",{p_client_name:document.getElementById("nc-name").value,
+      p_mortgage_type:document.getElementById("nc-type").value});
+      await loadCases(); openCase(id);}catch(e){toast(e.message,"err");}
+  };
+}
+
+/* ===================================================================
+   CASE SCREEN
+   =================================================================== */
+async function openCase(id){
+  const scr = await rpc("case_screen",{p_case:id});
+  if(!scr){toast("No access","err");return;}
+  S.cur = scr.case; S.docs = scr.documents||[]; render();
+}
+
+function inputs(){ return S.cur.inputs||{}; }
+
+function calc(){
+  const c=S.cur, i=inputs();
+  const inc=+c.income||0, pv=+c.property_value||0, dep=+c.deposit||0, term=+c.term_years||25;
+  const loan=pv-dep, ltv=pv>0?Math.round(loan/pv*100):0;
+  const exp=i.expenditure||{};
+  const committed=Object.values(exp).reduce((a,b)=>a+(+b||0),0);
+  const sec=i.secondary||{};
+  const contractor=(+sec.contractorDayRate||0)*5*(+sec.contractorWeeks||46);
+  const blended=inc+(+sec.rental||0)*12+(+sec.dividends||0)*12+(+sec.benefits||0)*12+contractor;
+  const max45=blended*4.5;
+  const monthlyNet=Math.round(inc*0.75/12);
+  // 6% stress over term
+  const smr=0.06/12, n=term*12;
+  const stress=loan>0?Math.round(loan*(smr*Math.pow(1+smr,n))/(Math.pow(1+smr,n)-1)):0;
+  const disposable=monthlyNet-committed-stress;
+  return {inc,pv,dep,term,loan,ltv,committed,blended,max45,monthlyNet,stress,disposable,contractor};
+}
+
+function renderCase(){
+  const c=S.cur, k=calc();
+  const docCards = DOC_TYPES.map(dt=>docCard(dt)).join("");
+  const rep=c.report;
+  shell(`
+    <button class="btn ghost sm" id="back">← All cases</button>
+    <div class="row" style="align-items:center;margin:14px 0 18px">
+      <h2 class="grow" style="margin:0;font-size:20px">${esc(c.client_name||"Untitled case")}</h2>
+      <span class="pill">${c.mortgage_type==="regulated"?"Regulated":"Non-regulated"}</span>
+      <button class="btn ghost sm danger" id="del-case">Delete</button>
+    </div>
+
+    <div class="card" style="padding:16px;margin-bottom:16px">
+      <div class="sec-title">Case details</div>
+      <div class="grid2">
+        <div><label>Client name</label><input data-f="client_name" value="${esc(c.client_name)}"></div>
+        <div><label>Mortgage type</label><select data-f="mortgage_type">
+          <option value="regulated" ${c.mortgage_type==="regulated"?"selected":""}>Regulated (residential)</option>
+          <option value="non_regulated" ${c.mortgage_type==="non_regulated"?"selected":""}>Non-regulated (BTL / commercial)</option>
+        </select></div>
+      </div>
+      <div class="grid3" style="margin-top:12px">
+        <div><label>Annual income (£)</label><input type="number" data-f="income" value="${c.income||""}"></div>
+        <div><label>Property value (£)</label><input type="number" data-f="property_value" value="${c.property_value||""}"></div>
+        <div><label>Deposit (£)</label><input type="number" data-f="deposit" value="${c.deposit||""}"></div>
+      </div>
+      <div class="grid3" style="margin-top:12px">
+        <div><label>Term (years)</label><input type="number" data-f="term_years" value="${c.term_years||25}"></div>
+        <div><label>Committed outgoings (£/mo)</label><input type="number" data-exp="total" value="${inputs().expenditure?.total||""}" placeholder="loans, cards, car finance…"></div>
+        <div style="display:flex;align-items:flex-end"><button class="btn ghost" id="save-case" style="width:100%">Save details</button></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <div class="stat"><div class="k">Loan</div><div class="v">${money(k.loan)}</div></div>
+        <div class="stat"><div class="k">LTV</div><div class="v" style="color:${k.ltv>85?'var(--danger)':k.ltv>75?'var(--warn)':'var(--ok)'}">${k.ltv}%</div></div>
+        <div class="stat"><div class="k">Max borrow (4.5×)</div><div class="v">${money(k.max45)}</div></div>
+        <div class="stat"><div class="k">Within limit</div><div class="v" style="color:${k.loan<=k.max45?'var(--ok)':'var(--danger)'}">${k.loan<=k.max45?"Yes":"No"}</div></div>
+        <div class="stat"><div class="k">Stressed pmt @6%</div><div class="v">${money(k.stress)}/mo</div></div>
+      </div>
+    </div>
+
+    <div class="sec-title">Documents</div>
+    <div class="grid2" style="margin-bottom:18px">${docCards}</div>
+
+    <button class="btn" id="gen" style="width:100%;margin-bottom:16px">Generate compliance &amp; affordability report</button>
+    ${rep?reportCard(rep):""}
+  `);
+
+  document.getElementById("back").onclick=()=>{S.cur=null;loadCases().then(render);};
+  document.getElementById("del-case").onclick=async()=>{
+    if(!confirm("Delete this case and all its documents?"))return;
+    await rpc("delete_case",{p_case:c.id});S.cur=null;await loadCases();render();toast("Deleted","ok");};
+  document.getElementById("save-case").onclick=saveDetails;
+  document.getElementById("gen").onclick=generateReport;
+  wireDocCards();
+}
+
+function saveDetails(){
+  const c=S.cur, g=f=>el.querySelector(`[data-f="${f}"]`);
+  const exp={...(inputs().expenditure||{}),total:el.querySelector('[data-exp="total"]').value};
+  const payload={
+    p_case:c.id, p_client_name:g("client_name").value, p_mortgage_type:g("mortgage_type").value,
+    p_income:+g("income").value||0, p_property_value:+g("property_value").value||0,
+    p_deposit:+g("deposit").value||0, p_term_years:+g("term_years").value||25,
+    p_inputs:{...inputs(),expenditure:exp}
+  };
+  rpc("save_case",payload).then(()=>openCase(c.id)).then(()=>toast("Saved","ok")).catch(e=>toast(e.message,"err"));
+}
+
+/* ---- document card + upload/analyse ------------------------------ */
+function docsOf(typeId){ return S.docs.filter(d=>d.doc_type===typeId); }
+function docCard(dt){
+  const list=docsOf(dt.id);
+  const flags=list.flatMap(d=>d.result?.flags||[]);
+  const hi=flags.filter(f=>f.severity==="HIGH").length, me=flags.filter(f=>f.severity==="MEDIUM").length;
+  const cls=list.length===0?"":hi?"danger":me?"warn":"ok";
+  const status=list.length===0?"":hi?`<span class="pill danger">${hi} high</span>`:me?`<span class="pill warn">review</span>`:`<span class="pill ok">clear</span>`;
+  const files=list.map(d=>{
+    const r=d.result, fl=(r?.flags||[]).map(f=>`<div class="row" style="gap:7px;padding:2px 0">
+      <span class="sev ${f.severity}">${f.severity}</span>
+      <span style="font-size:12px">${f.rule_ref?`<span class="faint">${esc(f.rule_ref)} · </span>`:""}${esc(f.message)}</span></div>`).join("");
+    const st=d.status==="analysing"?`<span class="faint">analysing…</span>`:d.status==="error"?`<span style="color:var(--danger)">error</span>`:"";
+    return `<div class="file"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 ${esc(d.file_name)}</span>
+      <span class="row" style="gap:6px;align-items:center">${st}<button class="btn ghost sm" data-del-doc="${d.id}">✕</button></span></div>
+      ${fl?`<div style="padding:4px 2px 8px">${fl}</div>`:""}
+      ${r?.summary?`<div class="faint" style="font-size:12px;padding:0 2px 6px">${esc(r.summary)}</div>`:""}`;
+  }).join("");
+  return `<div class="doc ${cls}">
+    <div class="row" style="align-items:flex-start;justify-content:space-between">
+      <div class="row" style="gap:9px;align-items:center"><span style="font-size:20px">${dt.icon}</span>
+        <div><div style="font-weight:700">${dt.label}</div><div class="faint" style="font-size:12px">${dt.desc}</div></div></div>
+      ${status}
+    </div>
+    ${(dt.multi||list.length===0)?`<div class="drop" data-drop="${dt.id}" style="margin-top:10px">
+      ${list.length&&dt.multi?"+ Add another":"Drop file or click to upload"} · PDF, JPG, PNG
+      <input type="file" accept=".pdf,image/*" ${dt.multi?"multiple":""} data-input="${dt.id}" class="hide"></div>`:""}
+    ${files}
+  </div>`;
+}
+function wireDocCards(){
+  el.querySelectorAll("[data-drop]").forEach(d=>{
+    const inp=el.querySelector(`[data-input="${d.dataset.drop}"]`);
+    d.onclick=e=>{ if(e.target.tagName!=="INPUT") inp.click(); };
+    d.ondragover=e=>{e.preventDefault();d.style.borderColor="var(--accent)";};
+    d.ondragleave=()=>d.style.borderColor="";
+    d.ondrop=e=>{e.preventDefault();d.style.borderColor="";[...e.dataTransfer.files].forEach(f=>upload(d.dataset.drop,f));};
+    inp.onchange=e=>{[...e.target.files].forEach(f=>upload(d.dataset.drop,f));e.target.value="";};
+  });
+  el.querySelectorAll("[data-del-doc]").forEach(b=>b.onclick=async()=>{
+    await rpc("delete_document",{p_doc:b.dataset.delDoc});await openCase(S.cur.id);});
+}
+
+// The raw document is read and analysed ENTIRELY in the browser.
+// It is never uploaded anywhere. Only the result JSON is saved to Supabase.
+async function upload(typeId,file){
+  const c=S.cur; let docId;
+  try{
+    docId=await rpc("add_document",{p_case:c.id,p_doc_type:typeId,p_file_name:file.name,p_file_path:"on-device"});
+    await rpc("set_document_result",{p_doc:docId,p_result:null,p_status:"analysing"});
+    await openCase(c.id);
+    const text=await extractText(file);                       // OCR / text extraction, in-browser
+    const result=analyzeDoc(typeId,text,{client_name:c.client_name});
+    const {key_data={}, ...stored}=result;                    // keep key_data in-session only
+    S.keyData[docId]=key_data;                                // never persisted
+    await rpc("set_document_result",{p_doc:docId,p_result:stored,p_status:"done"});
+    await openCase(c.id);
+  }catch(e){
+    if(docId){ try{ await rpc("set_document_result",{p_doc:docId,
+      p_result:{document_type:docMeta(typeId).label,key_data:{},rule_checks:[],
+        flags:[{severity:"MEDIUM",rule_ref:"OCR",message:"Could not read this file: "+e.message}],
+        summary:"Read failed.",passed:false}, p_status:"error"}); }catch(_){}}
+    toast("Read failed: "+e.message,"err"); await openCase(c.id);
+  }
+}
+
+/* ===================================================================
+   ON-DEVICE DOCUMENT READING  (OCR + text extraction, no server)
+   =================================================================== */
+async function extractText(file){
+  const type=file.type||"";
+  if(type.startsWith("image/")){
+    const {data}=await Tesseract.recognize(file,"eng");
+    return data.text||"";
+  }
+  // PDF: pull the text layer where present; OCR scanned pages
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const pages=Math.min(pdf.numPages,6);
+  let text="";
+  for(let p=1;p<=pages;p++){
+    const page=await pdf.getPage(p);
+    const tc=await page.getTextContent();
+    const pageText=tc.items.map(i=>i.str).join(" ");
+    if(pageText.replace(/\s/g,"").length>40){ text+="\n"+pageText; continue; }
+    const vp=page.getViewport({scale:2});
+    const cv=document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height;
+    await page.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
+    const {data}=await Tesseract.recognize(cv,"eng");
+    text+="\n"+(data.text||"");
+  }
+  return text;
+}
+
+/* ===================================================================
+   CODE-BASED ANALYSERS  (the rulebooks, as heuristics over the text)
+   These are INDICATIVE flags for advisor review, not guaranteed reads.
+   =================================================================== */
+const GAMBLING=["bet365","paddy power","sky bet","betfair","ladbrokes","william hill","casumo","pokerstars","coral","betfred","888"];
+const PAYDAY=["wonga","cashfloat","quidmarket","lending stream","quickquid","myjar","payday","sunny.co.uk"];
+const CRYPTO=["binance","coinbase","kraken","bitstamp","crypto.com"];
+
+const findAmounts=t=>[...String(t).matchAll(/£\s?([\d,]+(?:\.\d{2})?)/g)].map(m=>+m[1].replace(/,/g,"")).filter(n=>n>0);
+const findDates=t=>[...String(t).matchAll(/\b(\d{1,2})[\/\-. ](\d{1,2}|[A-Za-z]{3,9})[\/\-. ](\d{2,4})\b/g)].map(m=>m[0]);
+const hasAny=(t,arr)=>{const u=String(t).toLowerCase();return [...new Set(arr.filter(w=>u.includes(w.toLowerCase())))];};
+function nameMatch(t,client){ if(!client)return null; const f=client.trim().split(/\s+/)[0].toLowerCase();
+  return f?String(t).toLowerCase().includes(f):null; }
+function parseDate(s){
+  const mo={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  let m=s.match(/(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})/);
+  if(m){let y=+m[3];if(y<100)y+=2000;const d=new Date(y,(+m[2])-1,+m[1]);return isNaN(d)?null:d;}
+  m=s.match(/(\d{1,2})[\/\-. ]([A-Za-z]{3,9})[\/\-. ](\d{2,4})/);
+  if(m){const k=mo[m[2].slice(0,3).toLowerCase()];if(k==null)return null;let y=+m[3];if(y<100)y+=2000;
+    const d=new Date(y,k,+m[1]);return isNaN(d)?null:d;}
+  return null;
+}
+const monthsUntil=d=>(d-new Date())/(1000*60*60*24*30.44);
+function findExpiry(t){
+  const m=t.match(/(?:expiry|date of expiry|valid until|expires?)\D{0,20}(\d{1,2}[\/\-. ]\w{2,9}[\/\-. ]\d{2,4})/i);
+  if(m){const d=parseDate(m[1]);if(d)return {raw:m[1],date:d};}
+  const fut=findDates(t).map(s=>({raw:s,date:parseDate(s)})).filter(x=>x.date&&x.date>new Date())
+    .sort((a,b)=>a.date-b.date);
+  return fut[0]||null;
+}
+function findTaxCode(t){
+  let m=t.match(/\bK\s?\d{2,4}\b/i); if(m)return {code:m[0].replace(/\s/g,"").toUpperCase(),k:true};
+  m=t.match(/\b\d{3,4}\s?[LMNT]\s?(?:W1|M1|X)\b/i); if(m)return {code:m[0].replace(/\s/g,"").toUpperCase(),emergency:true};
+  m=t.match(/\b(\d{3,4})\s?([LMNT])\b/); if(m)return {code:(m[1]+m[2]).toUpperCase()};
+  m=t.match(/\b(BR|0T|OT|D0|D1)\b/i); if(m){const c=m[0].toUpperCase();
+    return {code:c,other:true,br:c==="BR",ot:c==="0T"||c==="OT",d:c==="D0"||c==="D1"};}
+  return null;
+}
+
+function analyzeDoc(typeId,text,meta){
+  const t=String(text||""), low=t.toLowerCase();
+  const flags=[], kd={}, checks=[];
+  const add=(s,r,m)=>flags.push({severity:s,rule_ref:r,message:m});
+  if(t.replace(/\s/g,"").length<25){
+    add("HIGH","OCR","Document unreadable or near-empty after OCR — upload a clearer copy");
+    return {document_type:docMeta(typeId).label,key_data:kd,rule_checks:checks,flags,
+      summary:"Could not read the document on-device.",passed:false};
+  }
+  const ni=(t.match(/\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/i)||[])[0];
+  if(ni)kd.ni_number=ni.replace(/\s/g,"").toUpperCase();
+  const amts=findAmounts(t);
+  const nm=nameMatch(t,meta.client_name);
+
+  switch(typeId){
+    case "id_doc":{
+      const mrz=/P<[A-Z]{3}/.test(t)||/[A-Z0-9<]{25,}/.test(t.replace(/\s/g,""));
+      checks.push({rule:"MRZ",check:"Machine-readable zone",result:mrz?"PASS":"FLAG",detail:mrz?"MRZ detected":"MRZ not detected"});
+      if(!mrz)add("MEDIUM","MLR 2017","MRZ not detected — confirm a valid passport/BRP and a complete image");
+      const exp=findExpiry(t);
+      if(exp){ kd.expiry_date=exp.raw; const m=monthsUntil(exp.date);
+        if(m<0)add("HIGH","KYC","Document appears EXPIRED ("+exp.raw+")");
+        else if(m<3)add("HIGH","KYC","Under 3 months to expiry ("+exp.raw+") — below minimum validity");
+        else if(m<6)add("MEDIUM","KYC","3–6 months to expiry ("+exp.raw+")");
+        else checks.push({rule:"Expiry",check:"Validity",result:"PASS",detail:exp.raw});
+      } else add("MEDIUM","KYC","Could not read an expiry date — verify manually");
+      if(nm===false)add("HIGH","MLR 2017","Client name not found on the document — verify identity match");
+      if(/non[- ]?british/i.test(t)||(/nationality/i.test(t)&&!/british|united kingdom/i.test(t)))
+        add("MEDIUM","MLR 2017","Possible non-British document — UKVI share code / right to reside required");
+      add("MEDIUM","MLR 2017","Run PEP, HM Treasury and OFAC sanctions checks for this client");
+      break;}
+    case "proof_address":{
+      const recent=findDates(t).map(s=>({raw:s,date:parseDate(s)})).filter(x=>x.date).sort((a,b)=>b.date-a.date)[0];
+      if(recent){ kd.document_date=recent.raw;
+        if(monthsUntil(recent.date)<-3)add("HIGH","MLR 2017","Document appears older than 3 months ("+recent.raw+")");
+        else checks.push({rule:"Recency",check:"Within 3 months",result:"PASS",detail:recent.raw});
+      } else add("MEDIUM","MLR 2017","No clear document date found — verify it is within 3 months");
+      if(nm===false)add("MEDIUM","MLR 2017","Client name not found on the document");
+      break;}
+    case "bank_statements":{
+      const g=hasAny(t,GAMBLING); if(g.length)add("HIGH","MLR 2017 / JMLSG","Gambling merchants detected: "+g.join(", "));
+      const p=hasAny(t,PAYDAY);   if(p.length)add("HIGH","MLR 2017","Payday lending detected: "+p.join(", "));
+      const cr=hasAny(t,CRYPTO);  if(cr.length)add("MEDIUM","MLR 2017","Crypto exchange activity detected: "+cr.join(", "));
+      if(/cash\s+(deposit|credit|paid[- ]?in)/i.test(t))add("HIGH","MLR 2017 Reg 28","Cash deposit(s) referenced — confirm source of funds (>£1,000 needs EDD)");
+      if(/returned|unpaid|refer to payer/i.test(t))add("HIGH","Underwriting","Returned/unpaid item referenced — check direct debits");
+      if(/unarranged|unauthorised/i.test(t)&&/overdraft|o\/d/i.test(t))add("HIGH","Underwriting","Unarranged overdraft referenced");
+      const sc=(t.match(/\b\d{2}[- ]\d{2}[- ]\d{2}\b/)||[])[0]; if(sc)kd.sort_code=sc;
+      if(nm===false)add("MEDIUM","MCOB 11.6","Account-holder name may not match client — verify");
+      checks.push({rule:"AML scan",check:"gambling / payday / crypto / cash",result:(g.length||p.length)?"FLAG":"PASS",detail:"on-device text scan"});
+      break;}
+    case "payslips":{
+      const tc=findTaxCode(t);
+      if(tc){ kd.tax_code=tc.code;
+        if(tc.k)add("HIGH","HMRC","K tax code ("+tc.code+") — negative allowance / possible tax debt — investigate");
+        else if(tc.emergency)add("MEDIUM","HMRC","Emergency tax code ("+tc.code+") — new job or HMRC issue");
+        else if(tc.other)add("MEDIUM","HMRC","Non-standard tax code ("+tc.code+") — verify");
+        else checks.push({rule:"Tax code",check:"Standard",result:"PASS",detail:tc.code});
+      } else add("LOW","HMRC","Tax code not read — verify on the payslip");
+      if(/overtime|bonus|commission/i.test(t))add("MEDIUM","MCOB 11.6","Variable pay (overtime/bonus/commission) present — lenders typically take ~50%");
+      if(nm===false)add("MEDIUM","MCOB 11.6","Employee name may not match client — verify");
+      break;}
+    case "p60_p45":{
+      kd.document_type=/p45/i.test(t)?"P45":/p60/i.test(t)?"P60":"Unknown";
+      const ty=(t.match(/20\d{2}\s?[\/\-]\s?20?\d{2}/)||[])[0]; if(ty)kd.tax_year=ty;
+      if(kd.document_type==="P45"&&/\bBR\b|emergency|week 1|month 1/i.test(t))
+        add("MEDIUM","HMRC","P45 appears to show emergency/BR code at leaving — verify");
+      if(amts.length)kd.total_pay=Math.max(...amts);
+      break;}
+    case "sa302":{
+      const isTYO=/tax year overview/i.test(t), isSA=/sa302|tax calculation/i.test(t);
+      kd.document_type=isTYO?"Tax Year Overview":isSA?"SA302":"Unknown";
+      const utr=(t.match(/\b\d{10}\b/)||[])[0]; if(utr)kd.utr_number=utr;
+      if(/turnover/i.test(t)&&!/profit/i.test(t))add("HIGH","MCOB 11.6","Turnover shown without net profit — lenders assess net profit");
+      add("LOW","HMRC","Cross-check: SA302 total tax due must equal the Tax Year Overview figure for the same year");
+      break;}
+    case "company_accounts":{
+      const cn=(t.match(/\b\d{8}\b/)||[])[0]||(t.match(/\b[A-Z]{2}\d{6}\b/)||[])[0]; if(cn)kd.company_number=cn;
+      if(/dormant/i.test(t))add("HIGH","Companies Act","'Dormant' status referenced");
+      if(/dissolved|liquidation|insolven/i.test(t))add("HIGH","Companies Act","Dissolution / insolvency language detected");
+      if(/net liabilities/i.test(t))add("HIGH","Companies Act","'Net liabilities' detected — possible insolvency, verify");
+      add("MEDIUM","MCOB 11.6","Verify on Companies House: active status, director listing, 2+ years trading");
+      break;}
+    case "credit_report":{
+      if(/ccj|county court judg/i.test(t))add("HIGH","Underwriting","CCJ reference — check satisfied/unsatisfied and date");
+      if(/\bdefault/i.test(t))add("HIGH","Underwriting","Default reference — check date and amount");
+      if(/\biva\b|bankrupt|insolven/i.test(t))add("HIGH","Underwriting","IVA / bankruptcy reference found");
+      if(/debt management|dmp\b/i.test(t))add("HIGH","Underwriting","Debt management plan reference found");
+      if(/missed payment|arrears|late payment/i.test(t))add("MEDIUM","Underwriting","Missed payment / arrears reference found");
+      const sc=(t.match(/score\D{0,6}(\d{3,4})/i)||[])[1]; if(sc)kd.credit_score=sc;
+      break;}
+    case "gift_letter":{
+      const nonrep=/non[- ]?repayable|not repayable|no repayment|unconditional gift/i.test(t);
+      if(nonrep)checks.push({rule:"Non-repayable",check:"Gift is non-repayable",result:"PASS",detail:"non-repayable wording found"});
+      else add("MEDIUM","MLR 2017","Could not confirm the gift is non-repayable — the letter must state this explicitly");
+      if(!nonrep&&/repay|loan|to be returned/i.test(t))
+        add("HIGH","MLR 2017","Repayment/loan language detected — a repayable 'gift' is a loan and hits affordability");
+      if(amts.length)kd.gift_amount=Math.max(...amts);
+      add("LOW","MLR 2017","Donor ID and donor bank statement (funds evidenced before transfer) also required");
+      break;}
+    default: add("LOW","SYSTEM","No specific rulebook for this document type");
+  }
+
+  const hi=flags.filter(f=>f.severity==="HIGH").length, me=flags.filter(f=>f.severity==="MEDIUM").length;
+  return {document_type:docMeta(typeId).label,key_data:kd,rule_checks:checks,flags,
+    summary:`Read on-device. ${hi} high, ${me} medium flag(s). Indicative — verify figures against the source document.`,
+    passed:hi===0};
+}
+
+/* ===================================================================
+   CROSS-DOCUMENT ENGINE + REPORT  (deterministic, ported)
+   =================================================================== */
+function crossChecks(){
+  const flags=[], get=id=>docsOf(id).map(d=>S.keyData[d.id]).filter(Boolean);
+  const idD=get("id_doc")[0]||{}, poa=get("proof_address")[0]||{};
+  const pay=get("payslips"), p60=get("p60_p45");
+  const first=s=>String(s||"").toLowerCase().trim().split(" ")[0];
+  const idName=(idD.full_name||"").toLowerCase().trim();
+  // name consistency
+  const names=[["Proof of address",poa.full_name],...pay.map(d=>["Payslip",d.employee_name]),...p60.map(d=>["P60/P45",d.employee_name])];
+  names.forEach(([src,nm])=>{ const n=(nm||"").toLowerCase().trim();
+    if(idName&&n&&!n.includes(first(idName))) flags.push({severity:"HIGH",rule_ref:"MLR 2017 KYC",
+      message:`Name mismatch: ID shows "${idD.full_name}" but ${src} shows "${nm}"`});});
+  // NI consistency
+  const ni=[...pay,...p60].map(d=>(d.ni_number||"").replace(/\s/g,"").toUpperCase()).filter(Boolean);
+  const uniq=[...new Set(ni)];
+  if(uniq.length>1)flags.push({severity:"HIGH",rule_ref:"HMRC",message:`NI number differs across documents: ${uniq.join(" / ")}`});
+  // salary vs bank credits
+  const netPay=pay.map(d=>parseFloat(d.net_pay_each||0)).filter(n=>n>0);
+  const credits=get("bank_statements").map(d=>parseFloat(d.average_monthly_credits||0)).filter(n=>n>0);
+  if(netPay.length&&credits.length){const a=netPay.reduce((x,y)=>x+y)/netPay.length,b=credits.reduce((x,y)=>x+y)/credits.length;
+    if(Math.abs(a-b)>200)flags.push({severity:"MEDIUM",rule_ref:"MCOB 11.6",
+      message:`Payslip net pay (~${money(a)}) doesn't match bank credits (~${money(b)}) — confirm salary account`});}
+  // retirement age
+  const dob=idD.date_of_birth||idD.dob, term=+S.cur.term_years||25;
+  if(dob){try{const d=new Date(String(dob).replace(/(\d{2})\/(\d{2})\/(\d{4})/,"$3-$2-$1"));
+    const age=Math.floor((Date.now()-d)/(365.25*864e5))+term;
+    if(age>75)flags.push({severity:"HIGH",rule_ref:"Lender age policy",message:`Client ~${Math.round(age)} at end of term — most lenders cap 70–75`});
+    else if(age>70)flags.push({severity:"MEDIUM",rule_ref:"Lender age policy",message:`Client ~${Math.round(age)} at end of term — verify lender age policy`});}catch(e){}}
+  // EDD
+  if((+S.cur.property_value||0)>=500000)flags.push({severity:"MEDIUM",rule_ref:"MLR 2017 Enhanced DD",
+    message:`Property ≥ £500k — source-of-wealth declaration required`});
+  // affordability
+  const k=calc();
+  if(k.loan>0&&k.inc>0&&k.disposable<0)flags.push({severity:"HIGH",rule_ref:"MCOB 11.6.5",
+    message:`Affordability FAIL at 6% stress: net ${money(k.monthlyNet)} − committed ${money(k.committed)} − stressed ${money(k.stress)} = ${money(k.disposable)}/mo`});
+  // BTL note
+  if(S.cur.mortgage_type==="non_regulated")flags.push({severity:"MEDIUM",rule_ref:"BTL ICR",
+    message:`Non-regulated: rental cover required ~${money(k.stress*1.25)}/mo (125%) to ${money(k.stress*1.45)}/mo (145%). BTL affordability is ICR-driven, not personal-income stress — verify against rental income.`});
+  flags.push({severity:"LOW",rule_ref:"FCA MCOB 4",message:`Protection needs (life / CIC / income protection) to be assessed.`});
+  return flags;
+}
+
+function generateReport(){
+  const docFlags=S.docs.flatMap(d=>d.result?.flags||[]);
+  const cross=crossChecks();
+  const all=[...docFlags,...cross];
+  const hi=all.filter(f=>f.severity==="HIGH").length, me=all.filter(f=>f.severity==="MEDIUM").length;
+  const k=calc();
+  let rec="PROCEED", reason="No high-risk flags; within lending limits.";
+  if(hi>0 || k.loan>k.max45 || (k.loan>0&&k.disposable<0)){ rec="REFER"; reason="High-risk flags or affordability/limit breach — advisor review required."; }
+  if(hi>=3 || (k.loan>0&&k.disposable<0 && k.loan>k.max45)){ rec="DECLINE"; reason="Multiple high-risk flags and affordability breach."; }
+  const report={recommendation:rec, reason, generated_at:new Date().toISOString(),
+    high:hi, medium:me, ltv:k.ltv, loan:k.loan, within_limit:k.loan<=k.max45,
+    affordability:(k.loan>0&&k.disposable<0)?"FAIL":"PASS", flags:all};
+  rpc("save_report",{p_case:S.cur.id,p_report:report}).then(()=>openCase(S.cur.id))
+    .then(()=>toast("Report generated","ok")).catch(e=>toast(e.message,"err"));
+}
+
+function reportCard(r){
+  const col=r.recommendation==="PROCEED"?"ok":r.recommendation==="DECLINE"?"danger":"warn";
+  const fl=(r.flags||[]).slice().sort((a,b)=>({HIGH:0,MEDIUM:1,LOW:2}[a.severity]-{HIGH:0,MEDIUM:1,LOW:2}[b.severity]))
+    .map(f=>`<tr><td><span class="sev ${f.severity}">${f.severity}</span></td>
+      <td class="faint" style="font-size:12px">${esc(f.rule_ref||"")}</td><td>${esc(f.message)}</td></tr>`).join("");
+  return `<div class="card" style="padding:18px">
+    <div class="row" style="align-items:center;margin-bottom:14px">
+      <h3 class="grow" style="margin:0;font-size:17px">Compliance &amp; affordability report</h3>
+      <span class="pill ${col}" style="font-size:13px">${r.recommendation}</span>
+    </div>
+    <div class="banner ${col==='ok'?'info':col}">${esc(r.reason)}</div>
+    <div class="row" style="margin-bottom:14px">
+      <div class="stat"><div class="k">Affordability</div><div class="v" style="color:${r.affordability==='PASS'?'var(--ok)':'var(--danger)'}">${r.affordability}</div></div>
+      <div class="stat"><div class="k">LTV</div><div class="v">${r.ltv}%</div></div>
+      <div class="stat"><div class="k">Within 4.5×</div><div class="v">${r.within_limit?"Yes":"No"}</div></div>
+      <div class="stat"><div class="k">High flags</div><div class="v" style="color:${r.high?'var(--danger)':'var(--ok)'}">${r.high}</div></div>
+      <div class="stat"><div class="k">Medium flags</div><div class="v">${r.medium}</div></div>
+    </div>
+    <table><thead><tr><th>Severity</th><th>Rule</th><th>Finding</th></tr></thead><tbody>${fl}</tbody></table>
+    <p class="faint" style="font-size:11px;margin-top:14px">Documents are read on-device and never uploaded. Findings are indicative, for administrative use only — not regulated advice (FSMA 2000). All findings must be verified by an FCA-authorised advisor.</p>
+  </div>`;
+}
+
+/* ===================================================================
+   ADMIN · USERS
+   =================================================================== */
+async function renderUsers(){
+  let users=[];
+  try{ users=await rpc("admin_list_users")||[]; }catch(e){ toast(e.message,"err"); }
+  const rows=users.map(u=>`<tr>
+    <td><strong>${esc(u.login)}</strong>${u.role==="admin"?' <span class="pill" style="font-size:11px">admin</span>':""}</td>
+    <td>${esc(u.full_name||"")}</td>
+    <td>${u.cases||0}</td>
+    <td>${u.active?'<span class="pill ok">active</span>':'<span class="pill">disabled</span>'}</td>
+    <td class="row" style="gap:6px">
+      <button class="btn ghost sm" data-pw="${u.id}">Set password</button>
+      <button class="btn ghost sm" data-act="${u.id}" data-on="${u.active}">${u.active?"Disable":"Enable"}</button>
+    </td></tr>`).join("");
+  shell(`
+    <div class="row" style="align-items:center;margin-bottom:16px">
+      <h2 class="grow" style="margin:0;font-size:20px">Users</h2>
+      <button class="btn" id="new-user">+ New user</button>
+    </div>
+    <div class="card" style="overflow:hidden"><table>
+      <thead><tr><th>Login</th><th>Name</th><th>Cases</th><th>Status</th><th></th></tr></thead>
+      <tbody>${rows||`<tr><td colspan="5" class="faint" style="padding:22px;text-align:center">No users yet.</td></tr>`}</tbody>
+    </table></div>`);
+  document.getElementById("new-user").onclick=newUserDialog;
+  el.querySelectorAll("[data-pw]").forEach(b=>b.onclick=()=>setPwDialog(b.dataset.pw));
+  el.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{
+    await rpc("admin_set_active",{p_user:b.dataset.act,p_active:b.dataset.on!=="true"});renderUsers();});
+}
+
+function newUserDialog(){
+  const b=document.getElementById("body");
+  b.insertAdjacentHTML("afterbegin",`<div class="card" id="nu" style="padding:16px;margin-bottom:16px">
+    <div class="sec-title">New user</div>
+    <div class="grid2">
+      <div><label>Login (username)</label><input id="nu-login" placeholder="e.g. sarah"></div>
+      <div><label>Full name</label><input id="nu-name" placeholder="Sarah Khan"></div>
+      <div><label>Temporary password</label><input id="nu-pw" value="${randPw()}"></div>
+      <div><label>Role</label><select id="nu-role"><option value="user">User</option><option value="admin">Admin</option></select></div>
+    </div>
+    <p class="faint" style="font-size:12px;margin:10px 0 0">They must change this password at first sign-in.</p>
+    <div class="row" style="margin-top:12px"><button class="btn" id="nu-go">Create user</button>
+      <button class="btn ghost" id="nu-x">Cancel</button></div></div>`);
+  document.getElementById("nu-x").onclick=()=>document.getElementById("nu").remove();
+  document.getElementById("nu-go").onclick=async()=>{
+    try{await rpc("_make_user",{p_login:document.getElementById("nu-login").value,
+      p_password:document.getElementById("nu-pw").value,p_full_name:document.getElementById("nu-name").value,
+      p_role:document.getElementById("nu-role").value});
+      toast("User created","ok");renderUsers();}catch(e){toast(e.message,"err");}
+  };
+}
+function setPwDialog(uid){
+  const pw=prompt("New temporary password (min 8 chars):",randPw());
+  if(!pw)return; if(pw.length<8)return toast("Too short","err");
+  rpc("admin_reset_password",{p_user:uid,p_password:pw}).then(()=>toast("Password set — user must change it at next sign-in","ok")).catch(e=>toast(e.message,"err"));
+}
+function randPw(){return "Mtg-"+Math.random().toString(36).slice(2,8)+Math.floor(Math.random()*90+10);}
+
+/* ---- go ---- */
+boot();
+</script>
+</body>
+</html>
